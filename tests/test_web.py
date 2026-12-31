@@ -32,6 +32,9 @@ def test_healthz_and_status():
             data = json.loads(r.read())
             assert data["configured"] is False
             assert data["running"] is False
+            assert data["state"] == "idle"
+            assert data["reconnect_attempts"] == 0
+            assert data["offline_remaining_sec"] == 0
             assert data["presets"] == [{"name": "Demo", "url": "https://live.douyin.com/646454278948"}]
     finally:
         server.shutdown()

@@ -4,7 +4,10 @@ port = 8090
 
 [stream]
 rtmp_url = "rtmps://a.rtmps.youtube.com:443/live2"
-quality = "best"
+rtmp_backup_url = "rtmps://b.rtmps.youtube.com:443/live2?backup=1"
+# Passed as a comma-separated fallback list to streamlink so both Douyin and TikTok work.
+# On HEVC errors or repeated rapid crashes, the leading rung is dropped to step down quality.
+quality_order = ["full_hd1", "hd1", "sd2", "sd1", "best"]
 # Leave blank to auto-detect inside the active virtualenv, or set an absolute path.
 streamlink_bin = ""
 # Set to a static FFmpeg 6+ ARM64 binary path if you hit HEVC-in-FLV errors on Debian 12 ffmpeg 5.1.
@@ -13,6 +16,20 @@ ffmpeg_bin = "ffmpeg"
 cookies_file = ""
 user_agent = "Mozilla/5.0"
 resolve_timeout_sec = 10
+
+# Reliability / self-healing
+auto_reconnect = true
+# If ffmpeg total_size stops advancing for this long while LIVE, restart the pipeline.
+stall_timeout_sec = 25
+# Grace period for initial stream startup before calling it stalled.
+startup_timeout_sec = 45
+# Streamlink read timeout (seconds) and ffmpeg RTMP read/write timeout (seconds).
+stream_timeout_sec = 20
+rw_timeout_sec = 15
+# Stop polling if the source stays offline (no stream to pull) for this many minutes.
+# Does NOT check YouTube viewer count. Set to 0 to stop immediately when source goes offline.
+offline_wait_minutes = 5
+
 allowed_shortener_hosts = [
   "v.douyin.com",
   "vm.tiktok.com",

@@ -57,10 +57,12 @@ INDEX_HTML = """<!doctype html>
   *{box-sizing:border-box}
   body{margin:0;padding:18px;background:#10131a;color:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
   .card{max-width:480px;margin:0 auto;background:#1a1f2b;border-radius:18px;padding:20px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
-  h1{margin:0 0 12px;font-size:24px;display:flex;align-items:center;justify-content:space-between}
-  .badge{font-size:14px;padding:6px 12px;border-radius:999px;font-weight:700;display:inline-flex;align-items:center;gap:6px}
+  h1{margin:0 0 12px;font-size:24px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .badge{font-size:13px;padding:6px 12px;border-radius:999px;font-weight:700;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
   .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
   .live{background:#14532d;color:#4ade80}.live .dot{background:#4ade80}
+  .starting,.reconnecting,.waiting_offline{background:#451a03;color:#fde68a}
+  .starting .dot,.reconnecting .dot,.waiting_offline .dot{background:#fbbf24}
   .idle{background:#2a3140;color:#9ca3af}.idle .dot{background:#9ca3af}
   button{width:100%;border:0;border-radius:14px;padding:16px;font-size:19px;font-weight:700;cursor:pointer;margin-top:10px}
   button:disabled{opacity:.55;cursor:not-allowed}
@@ -70,17 +72,19 @@ INDEX_HTML = """<!doctype html>
   textarea,input{width:100%;border-radius:14px;border:1px solid #374151;background:#0f131b;color:#fff;padding:12px;font-size:16px;margin-top:12px}
   textarea{height:96px;resize:none}
   .info{font-size:14px;color:#9ca3af;margin:8px 0 0;word-break:break-all}
+  .meta{font-size:12px;color:#6b7280;margin:4px 0 0;word-break:break-all}
   .warn{margin-top:10px;padding:10px 12px;border-radius:10px;background:#451a03;color:#fde68a;font-size:14px;display:none}
   .err{margin-top:10px;padding:10px 12px;border-radius:10px;background:#450a0a;color:#fca5a5;font-size:14px;display:none}
   .msg{margin-top:10px;font-size:15px;min-height:22px;color:#fde047}
   details{margin-top:16px;color:#9ca3af;font-size:12px}
-  pre{background:#0b0e14;padding:10px;border-radius:10px;overflow-x:auto;white-space:pre-wrap;margin-top:8px;max-height:220px}
+  pre{background:#0b0e14;padding:10px;border-radius:10px;overflow-x:auto;white-space:pre-wrap;margin-top:8px;max-height:240px}
 </style>
 </head>
 <body>
 <div class="card">
   <h1><span>TV Relay</span><span id="badge" class="badge idle"><span class="dot"></span><span id="badgeText">Idle</span></span></h1>
   <div id="info" class="info">Open YouTube on the TV to watch.</div>
+  <div id="meta" class="meta"></div>
   <div id="configWarn" class="warn"></div>
   <div id="lastErr" class="err"></div>
   <div id="presets"></div>
@@ -107,12 +111,19 @@ tokenInput.addEventListener('change', () => {
   localStorage.setItem('tvrelay_token', tokenInput.value.trim());
 });
 
-// Pre-fill from Web Share Target / query parameters without auto-starting on GET.
 const qp = new URLSearchParams(window.location.search);
 const shared = qp.get('url') || qp.get('text') || '';
 if (shared) {
   el('url').value = shared;
 }
+
+const STATE_LABELS = {
+  idle: 'Idle',
+  starting: 'Connecting',
+  live: 'LIVE',
+  reconnecting: 'Reconnecting',
+  waiting_offline: 'Waiting'
+};
 
 const fmt = s => {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
@@ -134,11 +145,23 @@ async function refresh() {
       return;
     }
     const d = await r.json();
-    el('badge').className = 'badge ' + (d.running ? 'live' : 'idle');
-    el('badgeText').textContent = d.running ? 'LIVE' : 'Idle';
+    const st = d.state || (d.running ? 'live' : 'idle');
+    el('badge').className = 'badge ' + st;
+    el('badgeText').textContent = STATE_LABELS[st] || st;
     el('info').textContent = d.running
       ? (d.url + ' (' + fmt(d.uptime) + ')')
       : 'Open YouTube on the TV to watch.';
+    if (d.running) {
+      const parts = [];
+      if (d.active_ingest) parts.push('ingest: ' + d.active_ingest);
+      if (d.reconnect_attempts > 0) parts.push('retries: ' + d.reconnect_attempts);
+      if (d.state === 'waiting_offline' && d.offline_remaining_sec > 0) {
+        parts.push('auto-stop in ' + fmt(d.offline_remaining_sec));
+      }
+      el('meta').textContent = parts.join(' | ');
+    } else {
+      el('meta').textContent = '';
+    }
     const cw = el('configWarn');
     if (!d.configured) {
       cw.style.display = 'block';
@@ -147,7 +170,7 @@ async function refresh() {
       cw.style.display = 'none';
     }
     const le = el('lastErr');
-    if (!d.running && d.last_error) {
+    if (d.last_error && st !== 'live') {
       le.style.display = 'block';
       le.textContent = d.last_error;
     } else {

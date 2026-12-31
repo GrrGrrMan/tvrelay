@@ -9,6 +9,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 DEFAULT_RTMP_URL = "rtmps://a.rtmps.youtube.com:443/live2"
+DEFAULT_RTMP_BACKUP_URL = "rtmps://b.rtmps.youtube.com:443/live2?backup=1"
+DEFAULT_QUALITY_ORDER = ("full_hd1", "hd1", "sd2", "sd1", "best")
 DEFAULT_ALLOWED_SHORTENER_HOSTS = (
     "v.douyin.com",
     "vm.tiktok.com",
@@ -28,14 +30,21 @@ class Settings:
     host: str = "0.0.0.0"
     port: int = 8090
     rtmp_url: str = DEFAULT_RTMP_URL
+    rtmp_backup_url: str = DEFAULT_RTMP_BACKUP_URL
     stream_key: str = ""
     api_token: str = ""
-    quality: str = "best"
+    quality_order: tuple[str, ...] = DEFAULT_QUALITY_ORDER
     streamlink_bin: str = "streamlink"
     ffmpeg_bin: str = "ffmpeg"
     cookies_file: str = ""
     user_agent: str = "Mozilla/5.0"
     resolve_timeout_sec: int = 10
+    auto_reconnect: bool = True
+    stall_timeout_sec: int = 25
+    startup_timeout_sec: int = 45
+    stream_timeout_sec: int = 20
+    rw_timeout_sec: int = 15
+    offline_wait_minutes: float = 5.0
     allowed_shortener_hosts: tuple[str, ...] = DEFAULT_ALLOWED_SHORTENER_HOSTS
     presets: tuple[Preset, ...] = field(default_factory=tuple)
 
@@ -45,6 +54,42 @@ def _default_streamlink_bin() -> str:
     if candidate.is_file():
         return str(candidate)
     return "streamlink"
+
+
+def _parse_bool(val: object, default: bool) -> bool:
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, str):
+        low = val.strip().lower()
+        if low in ("1", "true", "yes", "on"):
+            return True
+        if low in ("0", "false", "no", "off"):
+            return False
+    return default
+
+
+def _parse_quality_order(stream_cfg: dict) -> tuple[str, ...]:
+    env_quality = os.environ.get("TVRELAY_QUALITY", "").strip()
+    if env_quality:
+        items = tuple(q.strip() for q in env_quality.split(",") if q.strip())
+        if items:
+            return items
+
+    raw_order = stream_cfg.get("quality_order")
+    if isinstance(raw_order, list):
+        items = tuple(str(q).strip() for q in raw_order if str(q).strip())
+        if items:
+            return items
+
+    legacy = str(stream_cfg.get("quality", "")).strip()
+    if legacy:
+        items = [q.strip() for q in legacy.split(",") if q.strip()]
+        if items and items[-1] != "best":
+            items.append("best")
+        if items:
+            return tuple(items)
+
+    return DEFAULT_QUALITY_ORDER
 
 
 def load_dotenv(path: Path) -> None:
@@ -98,10 +143,13 @@ def load_settings(
     port = int(os.environ.get("TVRELAY_PORT", str(server_cfg.get("port", 8090))))
     rtmp_url = os.environ.get(
         "TVRELAY_RTMP_URL", str(stream_cfg.get("rtmp_url", DEFAULT_RTMP_URL))
-    ).rstrip("/")
+    ).strip()
+    rtmp_backup_url = os.environ.get(
+        "TVRELAY_RTMP_BACKUP_URL", str(stream_cfg.get("rtmp_backup_url", DEFAULT_RTMP_BACKUP_URL))
+    ).strip()
     stream_key = os.environ.get("TVRELAY_YT_KEY", "").strip()
     api_token = os.environ.get("TVRELAY_API_TOKEN", "").strip()
-    quality = os.environ.get("TVRELAY_QUALITY", str(stream_cfg.get("quality", "best"))).strip() or "best"
+    quality_order = _parse_quality_order(stream_cfg)
     streamlink_bin = os.environ.get(
         "TVRELAY_STREAMLINK_BIN", str(stream_cfg.get("streamlink_bin", ""))
     ).strip() or _default_streamlink_bin()
@@ -114,18 +162,35 @@ def load_settings(
     user_agent = str(stream_cfg.get("user_agent", "Mozilla/5.0")).strip() or "Mozilla/5.0"
     resolve_timeout_sec = max(3, min(30, int(stream_cfg.get("resolve_timeout_sec", 10))))
 
+    auto_reconnect = _parse_bool(
+        os.environ.get("TVRELAY_AUTO_RECONNECT", stream_cfg.get("auto_reconnect", True)),
+        True,
+    )
+    stall_timeout_sec = max(5, min(180, int(stream_cfg.get("stall_timeout_sec", 25))))
+    startup_timeout_sec = max(10, min(180, int(stream_cfg.get("startup_timeout_sec", 45))))
+    stream_timeout_sec = max(5, min(120, int(stream_cfg.get("stream_timeout_sec", 20))))
+    rw_timeout_sec = max(5, min(120, int(stream_cfg.get("rw_timeout_sec", 15))))
+    offline_wait_minutes = max(0.0, float(stream_cfg.get("offline_wait_minutes", 5.0)))
+
     return Settings(
         host=host,
         port=port,
         rtmp_url=rtmp_url,
+        rtmp_backup_url=rtmp_backup_url,
         stream_key=stream_key,
         api_token=api_token,
-        quality=quality,
+        quality_order=quality_order,
         streamlink_bin=streamlink_bin,
         ffmpeg_bin=ffmpeg_bin,
         cookies_file=cookies_file,
         user_agent=user_agent,
         resolve_timeout_sec=resolve_timeout_sec,
+        auto_reconnect=auto_reconnect,
+        stall_timeout_sec=stall_timeout_sec,
+        startup_timeout_sec=startup_timeout_sec,
+        stream_timeout_sec=stream_timeout_sec,
+        rw_timeout_sec=rw_timeout_sec,
+        offline_wait_minutes=offline_wait_minutes,
         allowed_shortener_hosts=allowed_hosts,
         presets=presets,
     )
