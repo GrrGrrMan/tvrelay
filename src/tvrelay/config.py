@@ -32,6 +32,7 @@ class Settings:
     rtmp_url: str = DEFAULT_RTMP_URL
     rtmp_backup_url: str = DEFAULT_RTMP_BACKUP_URL
     stream_key: str = ""
+    youtube_watch_url: str = ""
     api_token: str = ""
     quality_order: tuple[str, ...] = DEFAULT_QUALITY_ORDER
     streamlink_bin: str = "streamlink"
@@ -149,6 +150,9 @@ def load_settings(
     ).strip()
     stream_key = os.environ.get("TVRELAY_YT_KEY", "").strip()
     api_token = os.environ.get("TVRELAY_API_TOKEN", "").strip()
+    youtube_watch_url = os.environ.get(
+        "TVRELAY_WATCH_URL", str(stream_cfg.get("youtube_watch_url", ""))
+    ).strip()
     quality_order = _parse_quality_order(stream_cfg)
     streamlink_bin = os.environ.get(
         "TVRELAY_STREAMLINK_BIN", str(stream_cfg.get("streamlink_bin", ""))
@@ -178,6 +182,7 @@ def load_settings(
         rtmp_url=rtmp_url,
         rtmp_backup_url=rtmp_backup_url,
         stream_key=stream_key,
+        youtube_watch_url=youtube_watch_url,
         api_token=api_token,
         quality_order=quality_order,
         streamlink_bin=streamlink_bin,

@@ -5,6 +5,9 @@ port = 8090
 [stream]
 rtmp_url = "rtmps://a.rtmps.youtube.com:443/live2"
 rtmp_backup_url = "rtmps://b.rtmps.youtube.com:443/live2?backup=1"
+# Optional: YouTube live watch link (e.g. https://youtu.be/rAo2Qya1uag).
+# If set, a 1-tap "Open on YouTube" banner appears in the mobile UI to sync to TV Watch History.
+youtube_watch_url = ""
 # Passed as a comma-separated fallback list to streamlink so both Douyin and TikTok work.
 # On HEVC errors or repeated rapid crashes, the leading rung is dropped to step down quality.
 quality_order = ["full_hd1", "hd1", "sd2", "sd1", "best"]

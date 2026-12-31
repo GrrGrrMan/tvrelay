@@ -688,6 +688,7 @@ class RelayManager:
                 "running": active,
                 "state": self._state,
                 "url": self._url if active else "",
+                "youtube_watch_url": self.settings.youtube_watch_url,
                 "uptime": uptime,
                 "active_quality": self._active_quality if active else "",
                 "active_ingest": self._active_ingest if active else "",

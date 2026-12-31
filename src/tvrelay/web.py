@@ -76,8 +76,21 @@ INDEX_HTML = """<!doctype html>
   .warn{margin-top:10px;padding:10px 12px;border-radius:10px;background:#451a03;color:#fde68a;font-size:14px;display:none}
   .err{margin-top:10px;padding:10px 12px;border-radius:10px;background:#450a0a;color:#fca5a5;font-size:14px;display:none}
   .msg{margin-top:10px;font-size:15px;min-height:22px;color:#fde047}
+
+  /* Non-intrusive YouTube sync banner */
+  .yt-banner{margin-top:14px;background:#131c2e;border:1px solid #1e3a8a;border-radius:14px;padding:14px;display:none;animation:fadeIn .2s ease}
+  .yt-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+  .yt-title{font-size:14px;font-weight:700;color:#93c5fd}
+  .yt-close{background:none;border:none;color:#9ca3af;font-size:18px;line-height:1;cursor:pointer;padding:0 4px;width:auto;margin:0}
+  .yt-desc{font-size:13px;color:#94a3b8;line-height:1.4;margin-bottom:10px}
+  .yt-actions{display:flex;gap:8px;align-items:center}
+  .yt-btn{flex:1;display:inline-block;background:#dc2626;color:#fff;text-decoration:none;text-align:center;padding:12px;border-radius:10px;font-size:15px;font-weight:700}
+  .yt-btn:active{background:#b91c1c}
+  .yt-cfg-btn{width:42px;border:1px solid #334155;background:#0f172a;color:#94a3b8;border-radius:10px;padding:10px;font-size:16px;cursor:pointer;margin:0}
+
   details{margin-top:16px;color:#9ca3af;font-size:12px}
   pre{background:#0b0e14;padding:10px;border-radius:10px;overflow-x:auto;white-space:pre-wrap;margin-top:8px;max-height:240px}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 </style>
 </head>
 <body>
@@ -91,6 +104,20 @@ INDEX_HTML = """<!doctype html>
   <textarea id="url" placeholder="Paste Douyin / TikTok share text or link..."></textarea>
   <button id="playBtn" class="go">Play on TV</button>
   <button id="stopBtn" class="stop">Stop</button>
+
+  <!-- Non-intrusive YouTube TV History sync card -->
+  <div id="ytBanner" class="yt-banner">
+    <div class="yt-header">
+      <span class="yt-title">📺 TV Watch History Sync</span>
+      <button type="button" class="yt-close" onclick="dismissYtBanner()" title="Dismiss">✕</button>
+    </div>
+    <div class="yt-desc">Open once on this phone so it appears at the top of your TV YouTube app's History:</div>
+    <div class="yt-actions">
+      <a id="ytLinkBtn" href="#" target="_blank" rel="noopener noreferrer" class="yt-btn">▶ Open in YouTube</a>
+      <button type="button" class="yt-cfg-btn" onclick="promptYtUrl()" title="Configure YouTube Stream Link">⚙</button>
+    </div>
+  </div>
+
   <div id="authBox" style="display:none">
     <input id="token" type="password" placeholder="API token">
   </div>
@@ -104,6 +131,8 @@ INDEX_HTML = """<!doctype html>
 const el = id => document.getElementById(id);
 let busy = false;
 let presetsRendered = false;
+let serverYtUrl = '';
+let bannerDismissed = false;
 
 const tokenInput = el('token');
 tokenInput.value = localStorage.getItem('tvrelay_token') || '';
@@ -137,6 +166,51 @@ function authHeaders(extra) {
   return h;
 }
 
+function getActiveYtUrl() {
+  return localStorage.getItem('tvrelay_yt_url') || serverYtUrl || '';
+}
+
+function updateYtBanner(isRunning) {
+  const banner = el('ytBanner');
+  const btn = el('ytLinkBtn');
+  const targetUrl = getActiveYtUrl();
+
+  if (!isRunning || bannerDismissed) {
+    banner.style.display = 'none';
+    return;
+  }
+
+  banner.style.display = 'block';
+  if (targetUrl) {
+    btn.href = targetUrl;
+    btn.onclick = null;
+    btn.textContent = '▶ Open in YouTube';
+  } else {
+    btn.href = '#';
+    btn.onclick = (e) => { e.preventDefault(); promptYtUrl(); };
+    btn.textContent = '⚙ Set YouTube Link';
+  }
+}
+
+function dismissYtBanner() {
+  bannerDismissed = true;
+  el('ytBanner').style.display = 'none';
+}
+
+function promptYtUrl() {
+  const cur = getActiveYtUrl();
+  const input = prompt('Enter your YouTube stream watch link (e.g. https://youtu.be/xxx):', cur);
+  if (input !== null) {
+    const trimmed = input.trim();
+    if (trimmed) {
+      localStorage.setItem('tvrelay_yt_url', trimmed);
+    } else {
+      localStorage.removeItem('tvrelay_yt_url');
+    }
+    updateYtBanner(true);
+  }
+}
+
 async function refresh() {
   try {
     const r = await fetch('/api/status', {headers: authHeaders()});
@@ -146,6 +220,8 @@ async function refresh() {
     }
     const d = await r.json();
     const st = d.state || (d.running ? 'live' : 'idle');
+    serverYtUrl = d.youtube_watch_url || '';
+
     el('badge').className = 'badge ' + st;
     el('badgeText').textContent = STATE_LABELS[st] || st;
     el('info').textContent = d.running
@@ -161,7 +237,11 @@ async function refresh() {
       el('meta').textContent = parts.join(' | ');
     } else {
       el('meta').textContent = '';
+      bannerDismissed = false;
     }
+
+    updateYtBanner(d.running);
+
     const cw = el('configWarn');
     if (!d.configured) {
       cw.style.display = 'block';
@@ -207,6 +287,7 @@ async function sendStart(url) {
     return;
   }
   setBusy(true);
+  bannerDismissed = false;
   el('msg').textContent = 'Connecting...';
   try {
     const r = await fetch('/api/start', {
@@ -231,6 +312,7 @@ async function sendStop() {
   try {
     const r = await fetch('/api/stop', {method: 'POST', headers: authHeaders()});
     el('msg').textContent = r.ok ? 'Stopped.' : ('Error: ' + r.status);
+    bannerDismissed = false;
   } catch (e) {
     el('msg').textContent = 'Network error: ' + e;
   } finally {
