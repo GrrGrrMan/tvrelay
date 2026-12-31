@@ -1,0 +1,26 @@
+[server]
+host = "0.0.0.0"
+port = 8090
+
+[stream]
+rtmp_url = "rtmps://a.rtmps.youtube.com:443/live2"
+quality = "best"
+# Leave blank to auto-detect inside the active virtualenv, or set an absolute path.
+streamlink_bin = ""
+# Set to a static FFmpeg 6+ ARM64 binary path if you hit HEVC-in-FLV errors on Debian 12 ffmpeg 5.1.
+ffmpeg_bin = "ffmpeg"
+# Optional Netscape cookies file for streamlink (e.g. /opt/tvrelay/cookies.txt).
+cookies_file = ""
+user_agent = "Mozilla/5.0"
+resolve_timeout_sec = 10
+allowed_shortener_hosts = [
+  "v.douyin.com",
+  "vm.tiktok.com",
+  "vt.tiktok.com",
+  "b23.tv",
+]
+
+# Add local 1-tap presets in your uncommitted config.toml:
+# [[presets]]
+# name = "Channel Name"
+# url = "https://live.douyin.com/1234567890"
